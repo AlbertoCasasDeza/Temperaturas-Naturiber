@@ -30,3 +30,19 @@ streamlit run app.py
 
 Los procesos se configuran desde la aplicación y pueden descargarse como
 `procesos_naturiber.json` para volver a cargarlos más adelante.
+
+## Guardado permanente de procesos
+
+La app carga automáticamente `procesos_naturiber.json`. Para que el botón
+**Guardar proceso** actualice ese archivo en GitHub, añade estos secretos en la
+configuración de Streamlit Community Cloud:
+
+```toml
+GITHUB_TOKEN = "github_pat_..."
+GITHUB_REPO = "AlbertoCasasDeza/Temperaturas-Naturiber"
+GITHUB_BRANCH = "main"
+```
+
+El token debe ser de acceso específico, limitado a este repositorio y con el
+permiso **Contents: Read and write**. Nunca debe incluirse el token dentro del
+repositorio.

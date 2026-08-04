@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -13,11 +15,13 @@ from core import (
     build_room_summary,
     build_schedule,
     empty_processes,
+    load_processes_file,
     normalize_process_table,
     prepare_postsalting_data,
     processes_from_json,
     processes_to_json,
     read_source_excel,
+    save_processes_to_github,
     validate_process_table,
 )
 
@@ -33,39 +37,66 @@ st.caption(
     "Cálculo de llenados de postsalado, planificación de fases y generación de avisos."
 )
 
+CONFIG_PATH = Path(__file__).with_name("procesos_naturiber.json")
+
 if "processes" not in st.session_state:
-    st.session_state.processes = empty_processes()
+    st.session_state.processes = load_processes_file(str(CONFIG_PATH))
+
+try:
+    github_token = str(st.secrets.get("GITHUB_TOKEN", ""))
+    github_repository = str(
+        st.secrets.get("GITHUB_REPO", "AlbertoCasasDeza/Temperaturas-Naturiber")
+    )
+    github_branch = str(st.secrets.get("GITHUB_BRANCH", "main"))
+except Exception:
+    github_token = ""
+    github_repository = "AlbertoCasasDeza/Temperaturas-Naturiber"
+    github_branch = "main"
+
+automatic_persistence = bool(github_token)
 
 with st.sidebar:
     st.header("Datos de Naturiber")
     source_file = st.file_uploader(
-        "Control de existencias",
+        "Excel de situación de cámaras",
         type=["xlsx", "xls"],
         help="Se utiliza la primera hoja del archivo.",
     )
     st.divider()
-    st.subheader("Configuración guardada")
-    config_file = st.file_uploader(
-        "Cargar procesos",
-        type=["json"],
-        key="config_upload",
-    )
-    if config_file is not None and st.button("Aplicar configuración", use_container_width=True):
-        try:
-            st.session_state.processes = processes_from_json(config_file.getvalue())
-            for configured_family in FAMILY_NAMES:
-                st.session_state.pop(f"process_editor_{configured_family}", None)
-            st.success("Configuración aplicada.")
-            st.rerun()
-        except Exception as exc:
-            st.error(f"No se pudo cargar la configuración: {exc}")
-    st.download_button(
-        "Descargar configuración",
-        data=processes_to_json(st.session_state.processes),
-        file_name="procesos_naturiber.json",
-        mime="application/json",
-        use_container_width=True,
-    )
+    st.subheader("Procesos guardados")
+    if automatic_persistence:
+        st.success("Guardado automático activado")
+        st.caption("Los procesos se cargan y se guardan en el repositorio.")
+    else:
+        st.warning("Guardado permanente pendiente de configurar")
+        st.caption(
+            "La configuración inicial se carga automáticamente, pero los cambios de esta sesión todavía no se escriben en GitHub."
+        )
+
+    with st.expander("Copia de seguridad", expanded=False):
+        config_file = st.file_uploader(
+            "Importar copia de procesos",
+            type=["json"],
+            key="config_upload",
+        )
+        if config_file is not None and st.button(
+            "Aplicar copia", use_container_width=True
+        ):
+            try:
+                st.session_state.processes = processes_from_json(config_file.getvalue())
+                for configured_family in FAMILY_NAMES:
+                    st.session_state.pop(f"process_editor_{configured_family}", None)
+                st.success("Configuración aplicada.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"No se pudo cargar la configuración: {exc}")
+        st.download_button(
+            "Descargar copia",
+            data=processes_to_json(st.session_state.processes),
+            file_name="procesos_naturiber.json",
+            mime="application/json",
+            use_container_width=True,
+        )
 
 
 source = None
@@ -187,11 +218,33 @@ with tab_processes:
             st.error("Corrige los errores antes de guardar.")
         else:
             normalized = normalize_process_table(edited)
-            st.session_state.processes[family] = normalized.where(
+            updated_processes = {
+                key: list(value) for key, value in st.session_state.processes.items()
+            }
+            updated_processes[family] = normalized.where(
                 pd.notna(normalized), None
             ).to_dict("records")
-            st.success(f"Proceso de {FAMILY_NAMES[family]} guardado.")
-            st.rerun()
+            if automatic_persistence:
+                try:
+                    with st.spinner("Guardando configuración..."):
+                        save_processes_to_github(
+                            updated_processes,
+                            token=github_token,
+                            repository=github_repository,
+                            branch=github_branch,
+                        )
+                    st.session_state.processes = updated_processes
+                    st.success(
+                        f"Proceso de {FAMILY_NAMES[family]} guardado permanentemente."
+                    )
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"No se pudo guardar permanentemente: {exc}")
+            else:
+                st.session_state.processes = updated_processes
+                st.warning(
+                    "Proceso guardado durante esta sesión. Configura GITHUB_TOKEN para conservarlo tras reiniciar la app."
+                )
     if clear_col.button("Vaciar proceso", use_container_width=True):
         st.session_state.processes[family] = []
         st.session_state.pop(f"process_editor_{family}", None)

@@ -4,6 +4,8 @@ from core import (
     build_room_summary,
     build_schedule,
     prepare_postsalting_data,
+    processes_from_json,
+    processes_to_json,
     salting_days,
 )
 
@@ -130,3 +132,23 @@ def test_schedule_phases_are_consecutive_days():
     assert schedule.iloc[0]["Fin"] == pd.Timestamp("2026-07-10")
     assert schedule.iloc[1]["Inicio"] == pd.Timestamp("2026-07-11")
     assert schedule.iloc[1]["Fin"] == pd.Timestamp("2026-07-15")
+
+
+def test_process_configuration_roundtrip():
+    processes = {
+        "JB": [
+            {
+                "Orden": 1,
+                "Nombre de fase": "Fase 1",
+                "Duración (días)": 10,
+                "T mínima (°C)": 2,
+                "T máxima (°C)": 4,
+                "Humedad (%)": 80,
+                "Observaciones": "Prueba",
+            }
+        ],
+        "JC": [],
+        "P": [],
+    }
+    restored = processes_from_json(processes_to_json(processes))
+    assert restored == processes

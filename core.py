@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import calendar
+import base64
 import json
 import math
 import re
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import pandas as pd
@@ -255,6 +259,75 @@ def processes_from_json(content: bytes | str) -> dict[str, list[dict[str, Any]]]
             raise ValueError(f"Proceso {family}: " + " ".join(errors))
         result[family] = normalized.where(pd.notna(normalized), None).to_dict("records")
     return result
+
+
+def load_processes_file(path: str) -> dict[str, list[dict[str, Any]]]:
+    try:
+        with open(path, "rb") as file:
+            return processes_from_json(file.read())
+    except FileNotFoundError:
+        return empty_processes()
+
+
+def save_processes_to_github(
+    processes: dict[str, list[dict[str, Any]]],
+    token: str,
+    repository: str,
+    branch: str = "main",
+    config_path: str = "procesos_naturiber.json",
+) -> str:
+    """Persist process configuration in the app repository using GitHub Contents API."""
+    if not token:
+        raise ValueError("No se ha configurado GITHUB_TOKEN.")
+    if "/" not in repository:
+        raise ValueError("GITHUB_REPO debe tener el formato propietario/repositorio.")
+
+    api_url = f"https://api.github.com/repos/{repository}/contents/{config_path}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    sha = None
+    get_request = Request(
+        f"{api_url}?{urlencode({'ref': branch})}", headers=headers, method="GET"
+    )
+    try:
+        with urlopen(get_request, timeout=20) as response:
+            sha = json.loads(response.read().decode("utf-8")).get("sha")
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise RuntimeError(_github_error_message(exc)) from exc
+
+    payload = {
+        "message": "Actualizar procesos de Naturiber desde la app",
+        "content": base64.b64encode(processes_to_json(processes)).decode("ascii"),
+        "branch": branch,
+    }
+    if sha:
+        payload["sha"] = sha
+
+    put_request = Request(
+        api_url,
+        headers={**headers, "Content-Type": "application/json"},
+        data=json.dumps(payload).encode("utf-8"),
+        method="PUT",
+    )
+    try:
+        with urlopen(put_request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise RuntimeError(_github_error_message(exc)) from exc
+    return result.get("commit", {}).get("html_url", "")
+
+
+def _github_error_message(error: HTTPError) -> str:
+    try:
+        body = error.read().decode("utf-8")
+        detail = json.loads(body).get("message", body)
+    except (ValueError, UnicodeDecodeError):
+        detail = str(error.reason)
+    return f"GitHub respondió {error.code}: {detail}"
 
 
 def build_schedule(
