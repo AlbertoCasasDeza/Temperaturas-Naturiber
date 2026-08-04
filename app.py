@@ -39,7 +39,7 @@ if "processes" not in st.session_state:
 with st.sidebar:
     st.header("Datos de Naturiber")
     source_file = st.file_uploader(
-        "Excel de situación de cámaras",
+        "Control de existencias",
         type=["xlsx", "xls"],
         help="Se utiliza la primera hoja del archivo.",
     )
