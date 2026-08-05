@@ -2,7 +2,26 @@
   "version": 1,
   "secadero": "Naturiber",
   "procesos": {
-    "JB": [],
+    "JB": [
+      {
+        "Orden": 1,
+        "Nombre de fase": "PS1",
+        "Duración (días)": 60,
+        "T mínima (°C)": 2.5,
+        "T máxima (°C)": 3.5,
+        "Humedad (%)": 75,
+        "Observaciones": ""
+      },
+      {
+        "Orden": 2,
+        "Nombre de fase": "PS2",
+        "Duración (días)": 7,
+        "T mínima (°C)": 3.5,
+        "T máxima (°C)": 4.5,
+        "Humedad (%)": 75,
+        "Observaciones": ""
+      }
+    ],
     "JC": [],
     "P": []
   }
